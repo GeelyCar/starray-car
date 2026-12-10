@@ -1,0 +1,47 @@
+name: build-car-apk
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: npm install
+      - name: Bundle Capacitor JS for plain-JS app
+        run: cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js || echo no-capacitor-js
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Add Bluetooth permissions
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n<uses-permission android:name="android.permission.BLUETOOTH_SCAN" />\n<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />#' $M
+      - name: Car screen setup (landscape + keep screen on)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<activity/s#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
+          mkdir -p android/app/src/main/java/com/starray/car
+          cat > android/app/src/main/java/com/starray/car/MainActivity.java <<'JAVA'
+          package com.starray.car;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+          }
+          JAVA
+      - name: App icon
+        run: pip install pillow && python3 make_icons.py || true
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starray-car-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
