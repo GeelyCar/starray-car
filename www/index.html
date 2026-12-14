@@ -86,17 +86,26 @@ label.t{display:flex;justify-content:space-between;align-items:center;gap:10px;p
  nav button{font-size:11px;flex:1}
  main{margin-left:108px}
  .page{padding:4px 14px 14px 4px}
- #p-drive.on{display:grid;grid-template-columns:minmax(300px,1fr) 1.35fr;grid-auto-rows:min-content;gap:0 14px;align-content:start}
- #p-drive>.banner{grid-column:1/3;grid-row:1}
- #p-drive>.hero{grid-column:1;grid-row:2/5;align-self:start}
- .hero svg{max-width:470px;margin:0 auto;max-height:calc(100vh/var(--zz,1) - 90px)}
- #p-drive>.rings{grid-column:2;grid-row:2;margin-bottom:10px}
- #p-drive>#chips{grid-column:2;grid-row:3}
- #p-drive>.card:last-child{grid-column:2;grid-row:4}
+ #p-drive.on{display:grid;grid-template-columns:minmax(260px,40%) 1fr;grid-template-rows:auto auto auto 1fr;gap:0 12px;height:100%;overflow:hidden;padding-bottom:8px}
+ #p-drive>.banner{grid-column:1/3;grid-row:1;margin-bottom:8px}
+ #p-drive>.hero{grid-column:1;grid-row:2/5;margin:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px}
+ .hero svg{flex:1;min-height:0;width:100%;height:100%;max-width:520px}
+ #p-drive>.rings{grid-column:2;grid-row:2;margin-bottom:8px}
+ #p-drive>#chips{grid-column:2;grid-row:3;margin-bottom:0!important;align-content:start;overflow:hidden;grid-template-columns:repeat(4,1fr)}
+ #chips>.tile:nth-child(n+13){display:none}
+ #p-drive>.card:last-child{grid-column:2;grid-row:4;margin:8px 0 0;min-height:60px;display:flex;flex-direction:column;overflow:hidden}
+ #p-drive>.card:last-child canvas{flex:1;min-height:0;height:auto}
+ #chips .tile{padding:8px 10px}#chips .tile b{font-size:19px}
+ .ring svg{max-width:58px}
  canvas{height:110px}
  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
  #p-sens,#p-trip,#p-health,#p-deep,#p-more{max-width:1500px}
 }
+nav button.dot:after{content:'';position:absolute;top:8px;right:22px;width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+nav button{position:relative}
+#auto .st{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--bd)}#auto .st:last-of-type{border:0}
+#auto .ic{font-size:16px;text-align:center}
+#auto.done{border-color:var(--ok)}
 body.car .chip{font-size:13px;padding:6px 12px}
 body.car .btn{padding:11px 18px;font-size:15px;border-radius:14px}
 body.car .btn.s{padding:9px 14px;font-size:13px}
@@ -145,6 +154,10 @@ body.car nav button{min-height:64px}
 </section>
 
 <section class="page" id="p-faults">
+ <div class="card" id="auto"><h2>Auto check <span id="autost" class="hint">Waiting…</span></h2>
+  <div id="autoSteps"></div>
+  <div class="prog"><i id="autoPg"></i></div>
+  <div class="row"><button class="btn s" id="autoGo">Start now</button><button class="btn r s" id="autoStop">Stop</button><button class="btn s" id="autoPdf" style="display:none">✔ All done – download report</button></div></div>
  <div class="card"><h2>Vehicle health <span id="hstat" class="hint"></span></h2><div class="hrow"><svg id="hring" viewBox="0 0 100 100"></svg><div class="hs" id="hsum"></div></div>
   <div class="row"><button class="btn" id="bFull">Run full check</button><button class="btn g" id="bPdf">⬇ PDF report</button></div></div>
  <div id="hfind"></div>
@@ -767,5 +780,67 @@ document.body.classList.add('car');
  /* silence watchdog: no new reading for 25 s while "live" -> drop and let auto-connect retry */
  setInterval(()=>{if(live&&!demo&&window.lastRx&&Date.now()-window.lastRx>25000){clog('No data for 25 s – reconnecting');disconnect()}},5000);
  arm();setTimeout(carAuto,1500);
+})();
+
+/* ===== CAR EDITION: automatic health check + deep scans ===== */
+const AUTOCHK={steps:[
+ {id:'full',name:'Full health check (faults, monitors, self-tests)',run:()=>fullCheck()},
+ {id:'find',name:'Find modules',btn:'#bFind'},
+ {id:'hunt',name:'Other buses & addresses',btn:'#bHunt'},
+ {id:'brute',name:'Hidden Mode 01 PIDs',btn:'#bBrute'}],
+ st:{},running:false,done:false,stop:false,t0:0,still:0,was:false,force:false};
+(function(){
+ const T0=window.AUTOT||{},WARM=T0.warm??120,STILL=T0.still??20,COOL=70,MAXWAIT=T0.max??600;
+ const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+ function paint(msg){
+  $('#autoSteps').innerHTML=AUTOCHK.steps.map(x=>{const t=AUTOCHK.st[x.id]||'';return `<div class="st"><span class="ic">${t==='ok'?'✅':t==='run'?'⏳':t==='skip'?'⚠️':'⬜'}</span><span>${x.name}</span><span class="hint">${t==='ok'?'done':t==='run'?'running…':t==='skip'?'stopped':'waiting'}</span></div>`}).join('');
+  const n=AUTOCHK.steps.filter(x=>AUTOCHK.st[x.id]==='ok').length;$('#autoPg').style.width=(100*n/AUTOCHK.steps.length)+'%';
+  if(msg!=null)$('#autost').textContent=msg;
+  $('#auto').classList.toggle('done',AUTOCHK.done);$('#autoPdf').style.display=AUTOCHK.done?'':'none';$('#autoGo').style.display=AUTOCHK.running?'none':'';$('#autoStop').style.display=AUTOCHK.running?'':'none';
+  $$('#tabs button').forEach(b=>{if(b.dataset.t==='faults')b.classList.toggle('dot',AUTOCHK.done)});
+ }
+ window.autoPaint=paint;
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ async function stepRun(x){
+  if(x.run){await x.run();return}
+  document.querySelector(x.btn).click();
+  for(let i=0;i<10&&S.hold===0;i++)await wait(300);
+  while(S.hold>0&&live)await wait(700);
+ }
+ async function runSeq(){
+  if(AUTOCHK.running||!live)return;AUTOCHK.running=true;AUTOCHK.stop=false;paint('Running…');
+  try{
+   for(const x of AUTOCHK.steps){
+    if(AUTOCHK.st[x.id]==='ok')continue;
+    if(AUTOCHK.stop||!live)break;
+    /* only start the next step while the car is standing */
+    let still=0;while(live&&!AUTOCHK.stop&&!T0.anyspeed&&still<3){const sp=val('0D');still=(sp===0||sp==null)?still+1:0;if(still<3){paint('Waiting for the car to stop…')}await wait(1500)}
+    if(AUTOCHK.stop||!live)break;
+    AUTOCHK.st[x.id]='run';paint('Running: '+x.name);
+    try{await stepRun(x);AUTOCHK.st[x.id]=(S.cancel&&AUTOCHK.stop)?'skip':'ok'}catch(e){AUTOCHK.st[x.id]='skip';clog('Auto step failed: '+(e.message||e))}
+    paint();await wait(2500);
+   }
+   if(AUTOCHK.steps.every(x=>AUTOCHK.st[x.id]==='ok')){AUTOCHK.done=true;paint('✔ All checks complete');toast('✔ All checks complete – report ready under Health');try{RES.when=RES.when||new Date();renderHealth()}catch(e){}}
+   else paint(AUTOCHK.stop?'Stopped':'Paused – will continue when connected')
+  }finally{AUTOCHK.running=false;AUTOCHK.force=false;paint()}
+ }
+ $('#autoGo').onclick=()=>{AUTOCHK.force=true;AUTOCHK.stop=false;if(AUTOCHK.done){AUTOCHK.done=false;AUTOCHK.st={}}runSeq()};
+ $('#autoStop').onclick=()=>{AUTOCHK.stop=true;S.cancel=true;paint('Stopping…')};
+ $('#autoPdf').onclick=()=>savePdf();
+ setInterval(()=>{
+  if(!live){AUTOCHK.was=false;AUTOCHK.still=0;if(!AUTOCHK.running&&!AUTOCHK.done)paint('Waiting for the car connection…');return}
+  if(!AUTOCHK.was){AUTOCHK.was=true;AUTOCHK.t0=Date.now();AUTOCHK.still=0}
+  if(AUTOCHK.running||AUTOCHK.done)return;
+  const el=(Date.now()-AUTOCHK.t0)/1000,rpm=val('0C'),sp=val('0D'),cool=val('05');
+  AUTOCHK.still=(sp===0||(T0.anyspeed&&sp!=null))?AUTOCHK.still+2:0;
+  const why=[];
+  if(!(rpm>400)&&!T0.anyspeed)why.push('engine not running');
+  if(el<WARM)why.push('warm-up '+mmss(WARM-el));
+  if(AUTOCHK.still<STILL&&!T0.anyspeed)why.push(sp>0?'car moving':'stand still '+mmss(STILL-AUTOCHK.still));
+  if(cool!=null&&cool<COOL&&el<MAXWAIT)why.push('engine warming ('+Math.round(cool)+' °C)');
+  if(why.length){paint('Waiting: '+why.join(' · '));return}
+  runSeq();
+ },2000);
+ paint('Waiting for the car connection…');
 })();
 </script></body></html>
