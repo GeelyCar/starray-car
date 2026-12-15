@@ -110,6 +110,21 @@ body.car .chip{font-size:13px;padding:6px 12px}
 body.car .btn{padding:11px 18px;font-size:15px;border-radius:14px}
 body.car .btn.s{padding:9px 14px;font-size:13px}
 body.car nav button{min-height:64px}
+
+/* ===== CAR EDITION: tall / portrait screens (Starray 15" screen) ===== */
+@media (orientation:portrait){
+ body.car #p-drive.on{display:grid;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1.45fr) auto auto minmax(110px,.7fr);gap:8px 0;overflow:hidden}
+ body.car #p-drive>.banner{grid-row:1;margin:0}
+ body.car #p-drive>.hero{grid-row:2;margin:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px}
+ body.car .hero svg{flex:1;min-height:0;width:100%;height:100%;max-width:640px}
+ body.car #p-drive>.rings{grid-row:3;margin:0}
+ body.car #p-drive>#chips{grid-row:4;margin:0!important;overflow:hidden;grid-template-columns:repeat(4,1fr)}
+ body.car #chips>.tile:nth-child(n+13){display:none}
+ body.car #chips .tile{padding:8px 10px}body.car #chips .tile b{font-size:19px}
+ body.car .ring svg{max-width:58px}
+ body.car #p-drive>.card:last-child{grid-row:5;margin:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+ body.car #p-drive>.card:last-child canvas{flex:1;min-height:0;height:auto}
+}
 </style></head><body>
 <div id="app">
 <header><div class="brand">STARRAY<span>OBD</span></div><div class="chip bad" id="mil" style="display:none">MIL</div><div class="chip" id="chip">Offline</div><button class="btn s" id="bConn">Connect</button></header>
@@ -763,7 +778,7 @@ if(location.hash.includes('demo'))startDemo().then(()=>{const m=location.hash.ma
 /* ===== CAR EDITION: auto connect on open, disconnect on close ===== */
 document.body.classList.add('car');
 (function(){
- function fit(){const z=Math.max(1,Math.min(1.8,Math.min(innerWidth/1180,innerHeight/560)));document.documentElement.style.zoom=z;document.documentElement.style.setProperty('--zz',z)}
+ function fit(){const z=innerHeight>innerWidth?Math.max(1,Math.min(1.7,innerWidth/820)):Math.max(1,Math.min(1.8,Math.min(innerWidth/1180,innerHeight/560)));document.documentElement.style.zoom=z;document.documentElement.style.setProperty('--zz',z)}
  addEventListener('resize',fit);fit();
  let busy=false,timer=null;
  const last=()=>{try{return localStorage.getItem('lastObd')}catch(e){return ''}};
